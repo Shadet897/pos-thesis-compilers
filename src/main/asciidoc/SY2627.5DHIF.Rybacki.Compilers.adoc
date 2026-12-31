@@ -1,0 +1,70 @@
+= Compilers: From Source Code to Bytecode and Executables
+Kornel Rybacki <kornelrybacki897@gmail.com>
+v1.0, 2026-12-31
+:doctype: article
+:pdf-theme: spengergasse
+:toc:
+:toc-title: Table of Contents
+:toclevels: 2
+:sectnums:
+:sectnumlevels: 3
+:source-highlighter: coderay
+:icons: font
+:blankline: pass:[ +]
+
+// Repositories referenced throughout this paper
+:side-repo: https://github.com/Shadet897/minilang-compiler
+:main-repo: https://github.com/Shadet897/pos-thesis-compilers
+
+[abstract]
+== Abstract
+
+Every time I hit Run in an IDE or run `javac` in a terminal, a lot happens between the code I wrote and the program that actually executes. This paper walks through that pipeline step by step—from plain source text all the way to native object files (`.o`/`.obj`) and executables, and on the Java side to `.class` bytecode files packaged inside a `.jar`.
+
+To make the concepts less abstract, I also built my own small compiler in Java called **MiniLang**. It supports basic data types (`int`, `bool`, `string`, `void`), variables, typed functions, recursion, `if`/`else`, `while` loops, `return`, and a built-in `print` call. Instead of targeting x86 assembly directly, it compiles source code into a simple stack-based bytecode and runs it on a small virtual machine. All code snippets, sample programs, and the Java packaging demo are available in the public side repository: {side-repo}.
+
+[NOTE]
+.Repositories for this paper
+====
+* *Sample code & MiniLang compiler (side repo):* {side-repo}
+* *AsciiDoc source of this paper (main repo):* {main-repo}
+* *Class / School Year:* 5DHIF, HTL Spengergasse, SY 2026/27
+====
+
+include::chapters/01-introduction-and-pipeline.adoc[]
+
+include::chapters/02-compiler-concepts.adoc[]
+
+include::chapters/03-minilang-implementation.adoc[]
+
+include::chapters/04-walkthrough-and-conclusion.adoc[]
+
+:sectnums!:
+
+== Glossary
+
+[cols="28,72", options="header"]
+|===
+|Term |Definition
+|Abstract Syntax Tree (AST) |Tree representation of code structure without syntax noise like parentheses or semicolons.
+|Bytecode |Compact, platform-independent instructions executed by a virtual machine (like the JVM).
+|Compiler |Translates source code from one language into another (machine code, assembly, or bytecode).
+|JAR (Java Archive) |ZIP-based archive holding `.class` files, resources, and `META-INF/MANIFEST.MF`.
+|Lexer (Tokenizer) |First compiler stage; groups characters into tokens (keywords, identifiers, numbers, operators).
+|Linker |Combines object files and libraries into an executable by resolving external symbols.
+|Object File |Unlinked machine code from a single source file (`.o` on Linux/macOS, `.obj` on Windows).
+|Parse Tree |Concrete tree following every grammar rule, including punctuation and helper non-terminals.
+|Recursive-Descent Parser |Top-down parser where each grammar rule is a method calling other rule methods.
+|Stack Machine |Virtual or physical machine storing temporary expression values on a LIFO stack.
+|Symbol Table |Maps variable and function names to metadata (type, scope, local slot index).
+|Token |Single meaningful unit from the lexer (type, lexeme, line, and column).
+|===
+
+== References
+
+* [[dragon]] `[dragon]` Alfred V. Aho, Monica S. Lam, Ravi Sethi, Jeffrey D. Ullman. _Compilers: Principles, Techniques, and Tools_ (2nd ed.). Pearson Education, 2006.
+* [[nystrom]] `[nystrom]` Robert Nystrom. _Crafting Interpreters_. Genever Benning, 2021. Available at https://craftinginterpreters.com/.
+* [[jvms]] `[jvms]` Tim Lindholm, Frank Yellin, Gilad Bracha, Alex Buckley, Daniel Smith. _The Java Virtual Machine Specification, Java SE 21 Edition_. Oracle, 2023. Available at https://docs.oracle.com/javase/specs/jvms/se21/html/.
+* [[jls]] `[jls]` James Gosling et al. _The Java Language Specification, Java SE 21 Edition_. Oracle, 2023.
+* [[oracle-jar]] `[oracle-jar]` Oracle Documentation. _The jar Tool / Working with Manifest Files_. Available at https://docs.oracle.com/en/java/javase/21/docs/specs/man/jar.html.
+* [[minilang]] `[minilang]` Kornel Rybacki. _MiniLang Compiler – Source Code and Examples_. GitHub, 2026. {side-repo}.

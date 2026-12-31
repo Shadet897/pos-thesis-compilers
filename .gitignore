@@ -1,0 +1,6 @@
+target/
+.asciidoctor/
+.DS_Store
+*.log
+.idea/
+*.iml

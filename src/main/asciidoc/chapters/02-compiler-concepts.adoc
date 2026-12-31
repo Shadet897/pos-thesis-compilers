@@ -1,0 +1,134 @@
+== Core Compiler Concepts
+
+No matter whether you build a tiny school project like MiniLang or something huge like `javac` or LLVM, almost every compiler follows the same three-part architecture <<dragon>>:
+
+. *Frontend:* Reads the source text, checks syntax and types, and builds an internal representation.
+. *Middle-end (Optimizer):* Transforms the internal representation to remove wasted work without changing behavior.
+. *Backend:* Generates target code (assembly, object file, or bytecode) for a specific CPU or virtual machine.
+
+[ditaa, generated/compiler-phases, png]
+----
++--------+   +--------+   +----------+   +-----------+   +----------+
+| Source |-->| Lexer  |-->|  Parser  |-->| Semantic  |-->| Codegen  |
+|  Text  |   |        |   |  (AST)   |   | Analyzer  |   | Bytecode |
++--------+   +--------+   +----------+   +-----------+   +----------+
+              Tokens         Tree        Symbol Table     Target Code
+----
+
+=== Lexical Analysis (Scanning / Tokenizing)
+
+A compiler does not want to inspect individual characters like `'r'`, `'e'`, `'t'`, `'u'`, `'r'`, `'n'` everywhere. The **lexer** (also called scanner or tokenizer) scans the raw text from left to right and groups characters into **tokens**. Whitespace and comments are thrown away here—except that we still track line and column numbers so error messages point to the right spot.
+
+For example, the line `let sum: int = a + b;` becomes the following stream of tokens:
+
+* `LET` (`let`), `IDENT` (`sum`), `COLON` (`:`), `INT_TYPE` (`int`), `EQUAL` (`=`), `IDENT` (`a`), `PLUS` (`+`), `IDENT` (`b`), `SEMICOLON` (`;`)
+
+Each token typically stores its type, its exact source text (the *lexeme*), and its line/column position. If the lexer runs into something invalid—like an unclosed string literal or a stray `@` symbol—it throws a lexer error immediately.
+
+=== Grammars and EBNF
+
+Once we have tokens, the **parser** checks whether those tokens appear in a legal order. The rules for what counts as legal syntax are written as a formal **grammar**, usually in Extended Backus–Naur Form (EBNF).
+
+A small piece of MiniLang's expression grammar looks like this:
+
+[source,ebnf]
+----
+expr       = or_expr ;
+or_expr    = and_expr { "||" and_expr } ;
+and_expr   = equality { "&&" equality } ;
+equality   = comparison { ( "==" | "!=" ) comparison } ;
+comparison = term { ( "<" | "<=" | ">" | ">=" ) term } ;
+term       = factor { ( "+" | "-" ) factor } ;
+factor     = unary { ( "*" | "/" ) unary } ;
+unary      = ( "!" | "-" ) unary | primary ;
+primary    = INT_LIT | STRING_LIT | "true" | "false"
+           | IDENT [ "(" [ arg_list ] ")" ]
+           | "(" expr ")" ;
+----
+
+Notice how **operator precedence** is encoded directly in the grammar hierarchy. Because `factor` (`*`, `/`) sits deeper than `term` (`+`, `-`), an expression like `1 + 2 * 3` is always parsed as `1 + (2 * 3)` instead of `(1 + 2) * 3`. You don't need any extra precedence table if you layer the grammar like this.
+
+=== Parse Trees vs. Abstract Syntax Trees (AST)
+
+When learning compilers, people often mix up **parse trees** (concrete syntax trees) and **abstract syntax trees** (ASTs). Both represent the structure of your code as a tree, but they serve different purposes:
+
+* A *parse tree* includes *every* grammar rule and *every* punctuation token (`(`, `)`, `;`, intermediate non-terminals like `term` and `factor`). It is exact, which is useful for formatters or linters that need to reproduce the original source text verbatim.
+* An *AST* strips away syntactic noise and keeps only what matters for meaning and execution. Parentheses disappear because the tree shape itself already captures grouping.
+
+Here is the difference for the expression `1 + 2 * 3`:
+
+[cols="55,45", frame=none, grid=none, valign=top]
+|===
+a|
+[plantuml, generated/parse-vs-ast, svg, pdfwidth=31%]
+----
+@startwbs
+* Parse Tree (1 + 2 * 3)
+** term
+*** factor
+**** INT(1)
+*** +
+*** factor
+**** unary
+***** INT(2)
+**** *
+**** unary
+***** INT(3)
+@endwbs
+----
+a|
+[plantuml, generated/ast-only, svg, pdfwidth=62%]
+----
+@startwbs
+* AST: Binary(+)
+** Int(1)
+** Binary(*)
+*** Int(2)
+*** Int(3)
+@endwbs
+----
+|===
+
+Even for a tiny expression like `1 + 2 * 3`, the AST is half the size and much cleaner to walk during type checking and code generation.
+
+=== Semantic Analysis: Symbol Tables, Scoping, and Type Checking
+
+A sentence can be grammatically valid and still make no sense. The same is true in code:
+
+[source,java]
+----
+int x = "hello";
+return unknownVariable + 1;
+----
+
+The parser happily builds an AST for both lines because they follow the grammar. Catching those bugs is the job of **semantic analysis**.
+
+To track what names exist and what types they have, the compiler uses a **symbol table**. In languages with block scopes (like `if` or `while` blocks), symbol tables are chained together: each block creates a child scope pointing to its parent scope. Looking up a variable checks the current scope first and walks upward until it either finds the variable or hits `null` (an undefined-variable error).
+
+During the semantic pass, the analyzer usually checks:
+
+* Every variable and function used has been declared.
+* No variable or function is declared twice in the same scope.
+* Operators receive compatible types (e.g., you cannot do `true - 5` or `if (123)` in a strongly typed language).
+* Function calls pass the right number and types of arguments.
+* `return` statements match the enclosing function's declared return type.
+
+=== Intermediate Representation (IR) and Target Code
+
+Directly translating an AST into x86-64 machine code gets messy fast because every language feature would have to worry about CPU registers, calling conventions, and OS differences. Instead, real compilers translate the AST into an **Intermediate Representation (IR)**.
+
+There are two classic styles of IR/bytecode:
+
+* *Stack-based bytecode* (used by the JVM, CPython, and MiniLang): Operations pop their inputs from an operand stack and push the result back. Evaluating `a + b` is simply `LOAD a`, `LOAD b`, `ADD`. It is super simple to generate from an AST using a post-order traversal.
+* *Register-based / SSA IR* (used by LLVM IR, Dalvik/ART, and modern JITs): Operations reference virtual registers (`%1 = add i32 %a, %b`). It takes more work to build and allocate physical registers for, but it makes optimizations much easier.
+
+=== Basic Optimizations
+
+I did not implement an optimizer in MiniLang (the goal was clarity over speed), but it is worth knowing what real compilers like `gcc -O2` or LLVM do in the middle-end:
+
+* *Constant folding:* Replaces `2 + 3 * 4` with `14` at compile time so the CPU never computes it at runtime.
+* *Dead-code elimination:* Removes code that can never run (such as statements after a `return` or inside `if (false)`).
+* *Function inlining:* Replaces a tiny function call with the body of the function itself to avoid call overhead.
+* *Common subexpression elimination:* Computes an identical expression like `a * b` once and reuses the result.
+
+NOTE: If you ever wondered why `javac` does surprisingly few optimizations compared to `gcc -O3`, it's because in Java most heavy optimization happens later in the JVM's JIT compiler—when the runtime actually knows which code paths are hot and which virtual calls have only one target class.

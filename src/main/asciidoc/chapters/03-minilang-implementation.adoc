@@ -1,0 +1,169 @@
+== Building My Own Mini-Compiler (MiniLang)
+
+To actually understand the pipeline instead of just reading about it, I built a small compiler in Java called **MiniLang** (full source in {side-repo}). I kept the language intentionally small so every compiler stage fits in one or two readable classes with zero external libraries.
+
+=== Language Design and Features
+
+MiniLang is statically typed with four basic types (`int`, `bool`, `string`, and `void` for functions that return nothing). It supports:
+
+* Typed variable declarations (`let x: int = 10;`) and re-assignment (`x = x + 1;`).
+* Functions with typed parameters, return types, and recursion.
+* `if` / `else` (including `else if`) and `while` loops.
+* `return` statements (with a value, or bare `return;` in `void` functions).
+* Arithmetic (`+ - * /`), comparisons (`== != < <= > >=`), boolean logic (`&& || !`), and string concatenation with `+`.
+* A built-in `print(...)` function for output.
+
+Here is the architecture of the project as a package diagram:
+
+[plantuml, generated/minilang-arch, svg, pdfwidth=62%]
+----
+@startuml
+!pragma layout smetana
+skinparam shadowing false
+package "at.rybacki.minilang" {
+  class Main
+  class Lexer
+  class Parser
+  class Ast
+  class SemanticAnalyzer
+  class SymbolTable
+  class BytecodeGenerator
+  class BytecodeProgram
+  class StackVM
+
+  Main --> Lexer : 1. tokenize()
+  Main --> Parser : 2. parseProgram()
+  Parser --> Ast : builds
+  Main --> SemanticAnalyzer : 3. analyze()
+  SemanticAnalyzer --> SymbolTable : scopes
+  Main --> BytecodeGenerator : 4. generate()
+  BytecodeGenerator --> BytecodeProgram : emits
+  Main --> StackVM : 5. run()
+  StackVM --> BytecodeProgram : executes
+}
+@enduml
+----
+
+=== Stage 1: The Lexer
+
+`Lexer.java` reads the source string character by character using a `pos` cursor plus `line` and `col` counters. Single-character tokens like `+`, `(`, and `;` are emitted right away. Two-character operators like `==`, `!=`, `<=`, `>=`, `&&`, and `||` use a small `match(char)` helper to peek ahead one character.
+
+Keywords are kept in a `Map<String, TokenType>`. When the lexer finishes reading an identifier, it simply checks the map:
+
+[source,java]
+----
+private Token readIdentifier(char first, int startLine, int startCol) {
+    StringBuilder sb = new StringBuilder();
+    sb.append(first);
+    while (!isAtEnd() && isIdentPart(peek())) {
+        sb.append(advance());
+    }
+    String text = sb.toString();
+    TokenType type = KEYWORDS.getOrDefault(text, TokenType.IDENT);
+    return new Token(type, text, startLine, startCol);
+}
+----
+
+String literals handle basic escape sequences (`\n`, `\t`, `\"`, `\\`) and fail with a clear line/column error if a quote is left open. Line comments starting with `//` are skipped just like whitespace.
+
+=== Stage 2: AST Nodes and Recursive-Descent Parser
+
+Using Java's `sealed interface` and `record` features made the AST definitions in `Ast.java` surprisingly compact—no boilerplate getters, constructors, or `equals()` methods:
+
+[source,java]
+----
+public sealed interface Expr
+    permits IntLiteral, BoolLiteral, StringLiteral,
+            VarExpr, UnaryExpr, BinaryExpr, CallExpr {
+    int line();
+    int column();
+}
+
+public record BinaryExpr(
+    Expr left, String operator, Expr right, int line, int column
+) implements Expr {}
+----
+
+`Parser.java` is a **recursive-descent parser** <<nystrom>>: each rule in the grammar maps directly to one Java method. For example, parsing addition/subtraction calls `parseFactor()` for both sides so multiplication always binds tighter:
+
+[source,java]
+----
+private Ast.Expr parseTerm() {
+    Ast.Expr expr = parseFactor();
+    while (match(TokenType.PLUS, TokenType.MINUS)) {
+        Token op = previous();
+        Ast.Expr right = parseFactor();
+        expr = new Ast.BinaryExpr(expr, op.lexeme(), right, op.line(), op.column());
+    }
+    return expr;
+}
+----
+
+For statements, one small detail was distinguishing a variable assignment (`x = 5;`) from an expression statement (`foo(5);`). Because both start with `IDENT`, the parser peeks one token ahead (`check(TokenType.IDENT) && checkNext(TokenType.EQUAL)`). That makes MiniLang an LL(2) grammar in just that one spot, which is trivial to handle.
+
+=== Stage 3: Semantic Analyzer and Symbol Table
+
+`SemanticAnalyzer.java` walks the AST in **two passes**:
+
+. *First pass:* Collects every function's name, parameter types, and return type into a `Map<String, FunctionSignature>`. This lets functions call each other regardless of declaration order (and makes recursion work cleanly). It also enforces that a `main` function exists.
+. *Second pass:* Checks each function body with a fresh `SymbolTable`.
+
+The `SymbolTable` itself is just a `HashMap<String, Type>` with a reference to a `parent` table for nested blocks:
+
+[source,java]
+----
+public class SymbolTable {
+    private final SymbolTable parent;
+    private final Map<String, Type> symbols = new HashMap<>();
+
+    public Type lookup(String name) {
+        if (symbols.containsKey(name)) {
+            return symbols.get(name);
+        }
+        return parent != null ? parent.lookup(name) : null;
+    }
+
+    public SymbolTable createChild() {
+        return new SymbolTable(this);
+    }
+}
+----
+
+Every `if`, `else`, and `while` body gets `scope.createChild()`, so a variable declared inside an `if` block cannot leak outside of it. Type checking then rejects mistakes like passing an `int` where a `bool` is expected, using an undeclared variable, or returning a `string` from an `int` function.
+
+WARNING: One limitation of my current analyzer is that it does not do *definite return analysis*—meaning a non-`void` function that only has a `return` inside an `if` branch (and forgets the `else` branch) passes type checking. A production compiler builds a control-flow graph to catch that.
+
+=== Stage 4: Bytecode Generator (with Jump & Call Patching)
+
+`BytecodeGenerator.java` turns the validated AST into a flat list of stack instructions (`OpCode` + optional operand). Each function gets its own numbered **local variable slots** (`0, 1, 2, ...`), starting with its parameters.
+
+Expressions are emitted in post-order: push left operand, push right operand, emit operator. Control flow (`if`/`else` and `while`) is a bit trickier because when you emit the jump instruction at the top of an `if`, you do not yet know the address of the `else` branch! The classic fix is **backpatching**: emit a placeholder jump `JZ 0`, generate the `then` block, and then overwrite the operand with `instructions.size()`:
+
+[source,java]
+----
+case Ast.IfStmt ifStmt -> {
+    generateExpr(ifStmt.condition());
+    int jzIndex = emit(OpCode.JZ, 0);        // placeholder target
+    generateBlock(ifStmt.thenBranch());
+    if (ifStmt.elseBranch() != null) {
+        int jmpEnd = emit(OpCode.JMP, 0);    // skip else after then
+        patchJump(jzIndex, instructions.size());
+        generateBlock(ifStmt.elseBranch());
+        patchJump(jmpEnd, instructions.size());
+    } else {
+        patchJump(jzIndex, instructions.size());
+    }
+}
+----
+
+Function calls use the same trick: `BytecodeGenerator` records a `CallPatch(instructionIndex, calleeName)` whenever it emits a `CALL 0`, and patches every call site after all functions have been laid out.
+
+=== Stage 5: The Stack VM
+
+Instead of writing an x86-64 backend, MiniLang executes its bytecode on `StackVM.java`. The VM keeps:
+
+* An *operand stack* (`Deque<Object>`) for expression evaluation.
+* A *call stack* (`Deque<CallFrame>`) where each frame holds its own `locals[]` array and `returnAddress`.
+* An *instruction pointer* (`ip`) pointing to the next instruction to execute.
+
+When `CALL` runs, it pops the arguments off the operand stack into the new frame's `locals[0..n-1]`, pushes the frame, and jumps to the function's entry address. When `RET` runs, it pops the return value, discards the frame, restores `ip`, and pushes the return value back onto the caller's operand stack. Because every call gets its own `CallFrame`, recursion (like `factorial` and `fibonacci`) works automatically without any special handling.
