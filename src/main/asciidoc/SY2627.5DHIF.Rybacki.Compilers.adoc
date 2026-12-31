@@ -12,16 +12,15 @@ v1.0, 2026-12-31
 :icons: font
 :blankline: pass:[ +]
 
-// Repositories referenced throughout this paper
 :side-repo: https://github.com/Shadet897/minilang-compiler
 :main-repo: https://github.com/Shadet897/pos-thesis-compilers
 
 [abstract]
 == Abstract
 
-Every time I hit Run in an IDE or run `javac` in a terminal, a lot happens between the code I wrote and the program that actually executes. This paper walks through that pipeline step by step—from plain source text all the way to native object files (`.o`/`.obj`) and executables, and on the Java side to `.class` bytecode files packaged inside a `.jar`.
+Every time I hit Run in an IDE or call `javac` in a terminal, a lot happens between the code I wrote and the program that actually runs. This paper goes through that process step by step, from plain source text to native object files (`.o`/`.obj`) and executables, and on the Java side to `.class` bytecode files packed into a `.jar`.
 
-To make the concepts less abstract, I also built my own small compiler in Java called **MiniLang**. It supports basic data types (`int`, `bool`, `string`, `void`), variables, typed functions, recursion, `if`/`else`, `while` loops, `return`, and a built-in `print` call. Instead of targeting x86 assembly directly, it compiles source code into a simple stack-based bytecode and runs it on a small virtual machine. All code snippets, sample programs, and the Java packaging demo are available in the public side repository: {side-repo}.
+To try the ideas out in code instead of only reading about them, I built a small compiler in Java called **MiniLang**. It supports basic data types (`int`, `bool`, `string`, `void`), variables, typed functions, recursion, `if`/`else`, `while` loops, `return`, and a built-in `print` call. Instead of emitting x86 assembly directly, it compiles source code to a simple stack-based bytecode and runs it on a small virtual machine. The compiler, sample programs, and Java packaging demo are all in my public side repo: {side-repo}.
 
 [NOTE]
 .Repositories for this paper

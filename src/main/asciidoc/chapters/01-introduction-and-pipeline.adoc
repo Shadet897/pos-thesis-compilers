@@ -1,8 +1,8 @@
 == Introduction
 
-When we write code in Java, C, or C#, it feels like the computer just understands `if`, loops, and variables. In reality, a CPU only executes raw binary instructions—moving bytes between registers, adding numbers, and jumping to memory addresses. A **compiler** bridges that gap by translating human-readable source code into something lower-level: machine code, assembly, or bytecode for a virtual machine.
+When we write code in Java, C, or C#, it feels like the computer just understands `if`, loops, and variables. In reality, a CPU only runs binary instructions: moving bytes between registers, adding numbers, and jumping to memory addresses. A **compiler** translates human-readable source code into something lower-level like machine code, assembly, or bytecode for a virtual machine.
 
-In school, we use compilers constantly without thinking much about what happens inside them. In POS and DB, we write Java and get `.jar` files or Spring Boot apps. In earlier classes with C or C#, we got `.o` object files and `.exe` binaries. The goal of this paper is to open that black box:
+In school, we use compilers every day without thinking much about how they work. In POS and DB, we write Java and get `.jar` files or Spring Boot apps. In earlier classes with C or C#, we got `.o` object files and `.exe` binaries. In this paper I want to:
 
 * Explain what happens step by step from source code to an object file / executable or a packaged `.jar`.
 * Cover the core concepts almost every compiler uses (lexing, grammars, parse trees vs. ASTs, symbol tables, type checking, IR/bytecode, and basic optimizations).
@@ -75,7 +75,7 @@ Even though an object file is binary, it has a clear structure. On Linux (ELF fo
 
 Java intentionally stops one step before native machine code. Instead of generating x86-64 or ARM64 instructions directly, `javac` compiles every `.java` file into a `.class` file containing **JVM bytecode** <<jvms>>. That is why Java can ship the same `.jar` file to Windows, Linux, and macOS as long as a compatible JVM is installed.
 
-A `.class` file is not just raw instructions—it also carries a **constant pool** (strings, class names, method signatures), field/method metadata, type descriptors (for example, `(II)I` means two `int` parameters returning an `int`), and the bytecode array for each method.
+A `.class` file is not just raw instructions. It also stores a **constant pool** (strings, class names, method signatures), field/method metadata, type descriptors (for example, `(II)I` means two `int` parameters returning an `int`), and the bytecode array for each method.
 
 When you package an application into a `.jar` file, the `jar` tool essentially creates a **ZIP archive** containing:
 

@@ -68,7 +68,7 @@ String literals handle basic escape sequences (`\n`, `\t`, `\"`, `\\`) and fail 
 
 === Stage 2: AST Nodes and Recursive-Descent Parser
 
-Using Java's `sealed interface` and `record` features made the AST definitions in `Ast.java` surprisingly compact—no boilerplate getters, constructors, or `equals()` methods:
+Using Java's `sealed interface` and `record` features made the AST definitions in `Ast.java` very compact, with no boilerplate getters, constructors, or `equals()` methods:
 
 [source,java]
 ----
@@ -99,7 +99,7 @@ private Ast.Expr parseTerm() {
 }
 ----
 
-For statements, one small detail was distinguishing a variable assignment (`x = 5;`) from an expression statement (`foo(5);`). Because both start with `IDENT`, the parser peeks one token ahead (`check(TokenType.IDENT) && checkNext(TokenType.EQUAL)`). That makes MiniLang an LL(2) grammar in just that one spot, which is trivial to handle.
+For statements, one small detail was distinguishing a variable assignment (`x = 5;`) from an expression statement (`foo(5);`). Because both start with `IDENT`, the parser peeks one token ahead (`check(TokenType.IDENT) && checkNext(TokenType.EQUAL)`). That makes MiniLang LL(2) in just that one spot, which is easy to handle.
 
 === Stage 3: Semantic Analyzer and Symbol Table
 
@@ -131,7 +131,7 @@ public class SymbolTable {
 
 Every `if`, `else`, and `while` body gets `scope.createChild()`, so a variable declared inside an `if` block cannot leak outside of it. Type checking then rejects mistakes like passing an `int` where a `bool` is expected, using an undeclared variable, or returning a `string` from an `int` function.
 
-WARNING: One limitation of my current analyzer is that it does not do *definite return analysis*—meaning a non-`void` function that only has a `return` inside an `if` branch (and forgets the `else` branch) passes type checking. A production compiler builds a control-flow graph to catch that.
+WARNING: One limitation of my current analyzer is that it does not do *definite return analysis*. A non-`void` function that only has a `return` inside an `if` branch (and forgets the `else` branch) passes type checking. A production compiler builds a control-flow graph to catch that.
 
 === Stage 4: Bytecode Generator (with Jump & Call Patching)
 

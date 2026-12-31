@@ -17,13 +17,13 @@ No matter whether you build a tiny school project like MiniLang or something hug
 
 === Lexical Analysis (Scanning / Tokenizing)
 
-A compiler does not want to inspect individual characters like `'r'`, `'e'`, `'t'`, `'u'`, `'r'`, `'n'` everywhere. The **lexer** (also called scanner or tokenizer) scans the raw text from left to right and groups characters into **tokens**. Whitespace and comments are thrown away here—except that we still track line and column numbers so error messages point to the right spot.
+A compiler does not want to inspect individual characters like `'r'`, `'e'`, `'t'`, `'u'`, `'r'`, `'n'` everywhere. The **lexer** (also called scanner or tokenizer) scans the raw text from left to right and groups characters into **tokens**. Whitespace and comments are dropped here, though we still track line and column numbers so error messages point to the right spot.
 
 For example, the line `let sum: int = a + b;` becomes the following stream of tokens:
 
 * `LET` (`let`), `IDENT` (`sum`), `COLON` (`:`), `INT_TYPE` (`int`), `EQUAL` (`=`), `IDENT` (`a`), `PLUS` (`+`), `IDENT` (`b`), `SEMICOLON` (`;`)
 
-Each token typically stores its type, its exact source text (the *lexeme*), and its line/column position. If the lexer runs into something invalid—like an unclosed string literal or a stray `@` symbol—it throws a lexer error immediately.
+Each token typically stores its type, its exact source text (the *lexeme*), and its line/column position. If the lexer runs into something invalid (like an unclosed string literal or a stray `@` symbol), it throws a lexer error right away.
 
 === Grammars and EBNF
 
@@ -53,7 +53,7 @@ Notice how **operator precedence** is encoded directly in the grammar hierarchy.
 When learning compilers, people often mix up **parse trees** (concrete syntax trees) and **abstract syntax trees** (ASTs). Both represent the structure of your code as a tree, but they serve different purposes:
 
 * A *parse tree* includes *every* grammar rule and *every* punctuation token (`(`, `)`, `;`, intermediate non-terminals like `term` and `factor`). It is exact, which is useful for formatters or linters that need to reproduce the original source text verbatim.
-* An *AST* strips away syntactic noise and keeps only what matters for meaning and execution. Parentheses disappear because the tree shape itself already captures grouping.
+* An *AST* drops the extra syntax and keeps only what matters for meaning and execution. Parentheses disappear because the tree shape itself already captures grouping.
 
 Here is the difference for the expression `1 + 2 * 3`:
 
@@ -131,4 +131,4 @@ I did not implement an optimizer in MiniLang (the goal was clarity over speed), 
 * *Function inlining:* Replaces a tiny function call with the body of the function itself to avoid call overhead.
 * *Common subexpression elimination:* Computes an identical expression like `a * b` once and reuses the result.
 
-NOTE: If you ever wondered why `javac` does surprisingly few optimizations compared to `gcc -O3`, it's because in Java most heavy optimization happens later in the JVM's JIT compiler—when the runtime actually knows which code paths are hot and which virtual calls have only one target class.
+NOTE: If you ever wondered why `javac` does surprisingly few optimizations compared to `gcc -O3`, it's because in Java most heavy optimization happens later in the JVM's JIT compiler, when the runtime actually knows which code paths are hot and which virtual calls only have one target class.
